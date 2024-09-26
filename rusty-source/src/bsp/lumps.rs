@@ -1,6 +1,4 @@
 use binrw::BinRead;
-use std::fs::File;
-use std::io::{BufReader, Cursor, Read, Seek, SeekFrom, Write};
 
 #[derive(BinRead, Debug, Copy, Clone)]
 #[repr(C, packed)]
@@ -56,7 +54,8 @@ pub struct BspTexInfo {
 #[repr(C, packed)]
 pub struct BspTexData {
     pub reflectivity: [f32; 3],
-    pub name_offset: i32,
+    /// Index into texdata_string_table
+    pub name_index: i32,
     pub width: i32,
     pub height: i32,
     pub view_width: i32,

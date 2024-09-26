@@ -14,7 +14,6 @@ rusty-source = { path = "./rusty-source" }
 glam = { version = "0.29.0", features = ["bytemuck"] }
 log = { version = "0.4.22", features = ["kv"] }
 raw-window-handle = "0.6.2"
-shaderc = { version = "0.8.3" }
 wgpu = "22.1.0"
 winit = { version = "0.30.5", default-features = false, features = ["x11", "rwh_06"] }
 bytemuck = { version = "1.18.0", features = ["derive"] }

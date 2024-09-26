@@ -1,8 +1,7 @@
 use crate::bsp::lumps::{BspColorRgbExp, BspFace, BspModel, BspPlane, BspTexData, BspTexInfo};
 use anyhow::Context;
 use binrw::{BinRead, BinReaderExt, BinWriterExt};
-use std::fs::File;
-use std::io::{BufReader, Cursor, Read, Seek, SeekFrom, Write};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
 pub const BSP_LUMP_COUNT: usize = 64;
 
@@ -107,10 +106,27 @@ pub struct Bsp {
     pub tex_info: Vec<BspTexInfo>,
     pub tex_data: Vec<BspTexData>,
     pub lightmap_data: Vec<BspColorRgbExp>,
+
+    pub texdata_string_table: Vec<String>,
 }
 
 impl Bsp {
     pub fn parse<R: Read + Seek>(file: &mut BspFile<R>) -> anyhow::Result<Self> {
+        let texdata_string_data = file.read_lump_raw(43)?;
+        let texdata_string_offsets: Vec<u32> = file.read_lump(44)?;
+
+        let texdata_string_table = texdata_string_offsets
+            .iter()
+            .map(|offset| {
+                let data = &texdata_string_data[(*offset as usize)..];
+                if let Some(size) = data.iter().position(|&c| c == 0) {
+                    String::from_utf8_lossy(&data[0..size]).to_string()
+                } else {
+                    String::from("INVALID_STRING")
+                }
+            })
+            .collect();
+
         Ok(Self {
             planes: file.read_lump(1)?,
             vertices: file.read_lump(3)?,
@@ -121,6 +137,7 @@ impl Bsp {
             tex_info: file.read_lump(6)?,
             tex_data: file.read_lump(2)?,
             lightmap_data: file.read_lump(8)?,
+            texdata_string_table,
         })
     }
 }

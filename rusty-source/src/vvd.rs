@@ -59,7 +59,7 @@ impl VvdData {
         };
 
         input.seek(SeekFrom::Start(header.vertex_data_start as u64))?;
-        for i in 0..header.num_lod_vertexes[0] {
+        for _ in 0..header.num_lod_vertexes[0] {
             let vertex = input.read_ne::<StudioVertex>()?;
             data.vertices.push(vertex);
         }

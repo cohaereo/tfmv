@@ -1,11 +1,9 @@
 use crate::app::App;
-use binrw::BinReaderExt;
 use winit::event_loop::EventLoop;
 
 mod app;
 mod iad;
 mod input;
-mod pipeline;
 mod renderer;
 mod state;
 

@@ -3,13 +3,12 @@ use crate::renderer::lightmap::LightmapPacker;
 use bytemuck::{Pod, Zeroable};
 use glam::{IVec2, Vec2, Vec3, Vec4};
 use log::info;
-use rusty_source::bsp::lumps::BspFace;
 use rusty_source::bsp::Bsp;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{IndexFormat, VertexAttribute};
 
 #[derive(Default, Pod, Copy, Clone, Zeroable)]
-#[repr(C, packed(1))]
+#[repr(C, packed)]
 pub struct StaticMapVertex {
     pub position: Vec3,
     pub normal: Vec3,
@@ -68,7 +67,7 @@ impl StaticMapGeometry<'_> {
         let mut face_data: Vec<StaticMapVertex> = vec![];
         let mut indices: Vec<u32> = vec![];
         let mut i = 0;
-        let model = bsp.models.get(0).unwrap();
+        let model = bsp.models.first().unwrap();
         for (fi, f) in bsp.faces
             [model.first_face as usize..(model.first_face + model.num_faces) as usize]
             .iter()
@@ -83,9 +82,9 @@ impl StaticMapGeometry<'_> {
             for i in 0..f.num_edges as usize {
                 let edge = bsp.surfedges[f.first_edge as usize + i];
                 let e = if edge < 0 {
-                    bsp.edges[edge.abs() as usize][0] as u32
+                    bsp.edges[edge.unsigned_abs() as usize][0] as u32
                 } else {
-                    bsp.edges[edge.abs() as usize][1] as u32
+                    bsp.edges[edge.unsigned_abs() as usize][1] as u32
                 };
                 face.push(e);
                 // normals[e as usize] = bsp.planes[f.plane_num as usize].normal;
@@ -164,7 +163,7 @@ impl StaticMapGeometry<'_> {
                     v.lightmap_uv =
                         ((v.lightmap_uv - luv_mins) / luv_size) * lrect_scale + lrect_offset;
                 } else {
-                    v.lightmap_uv = Vec2::ONE;
+                    v.lightmap_uv = Vec2::ZERO;
                 }
             }
             // warn!(

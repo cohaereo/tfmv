@@ -1,6 +1,5 @@
 use crate::iad::Iad;
 use crate::input::KeyboardState;
-use crate::pipeline::ShaderCompiler;
 use crate::renderer::cam::Camera;
 use crate::renderer::map_static::StaticMapGeometry;
 use anyhow::Context;
@@ -9,7 +8,7 @@ use glam::Mat4;
 use rusty_source::bsp::{Bsp, BspFile};
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Write};
 use std::sync::Arc;
 use std::time::Instant;
 use wgpu::{CompareFunction, TextureFormat};
@@ -22,7 +21,6 @@ use winit::window::{Window, WindowId};
 pub struct App<'app> {
     pub window: Option<Arc<Window>>,
     pub iad: Iad<'app>,
-    pub dxc: ShaderCompiler,
     keyboard: KeyboardState,
     camera: Camera,
     last_frame: Instant,
@@ -38,8 +36,6 @@ pub struct App<'app> {
 impl<'app> App<'app> {
     pub fn new() -> anyhow::Result<Self> {
         let iad = block_on(Iad::new()).context("Failed to create IAD")?;
-
-        let dxc = ShaderCompiler::new()?;
         // dxc.compile(
         //     "
         //     #include \"shading/pbr.hlsl\"
@@ -51,6 +47,8 @@ impl<'app> App<'app> {
         let v = std::env::args().nth(1).unwrap();
         let mut bspfile = BspFile::new(BufReader::new(File::open(v)?))?;
         let bsp = Bsp::parse(&mut bspfile)?;
+
+        File::create("pak.zip")?.write(&bspfile.read_lump_raw(40)?)?;
 
         let shader = iad.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
@@ -121,7 +119,7 @@ impl<'app> App<'app> {
                 module: &shader,
                 entry_point: "vs_main",
                 compilation_options: Default::default(),
-                buffers: &std::slice::from_ref(&map_geometry.layout),
+                buffers: std::slice::from_ref(&map_geometry.layout),
             },
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleList,
@@ -178,7 +176,6 @@ impl<'app> App<'app> {
             keyboard: Default::default(),
             last_frame: Instant::now(),
             iad,
-            dxc,
             map_geometry_pipeline,
             texture_bindgroup,
 
@@ -298,7 +295,7 @@ impl<'app> ApplicationHandler for App<'app> {
             // }
             WindowEvent::RedrawRequested => {
                 self.render();
-                self.window.as_ref().map(|w| w.request_redraw());
+                if let Some(w) = self.window.as_ref() { w.request_redraw() }
             }
             WindowEvent::CloseRequested => event_loop.exit(),
             _ => {}

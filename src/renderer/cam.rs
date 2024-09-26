@@ -42,20 +42,26 @@ impl Camera {
     }
 
     pub fn update(&mut self, keyboard: &KeyboardState, delta_time: f32) {
+        let mut speed = 512.0;
+
+        if keyboard.is_pressed(KeyCode::Space) {
+            speed *= 5.0;
+        }
+
         if keyboard.is_pressed(KeyCode::KeyW) {
-            self.pos += self.forward * 512.0 * delta_time;
+            self.pos += self.forward * speed * delta_time;
         }
 
         if keyboard.is_pressed(KeyCode::KeyS) {
-            self.pos -= self.forward * 512.0 * delta_time;
+            self.pos -= self.forward * speed * delta_time;
         }
 
         if keyboard.is_pressed(KeyCode::KeyA) {
-            self.pos -= self.right * 512.0 * delta_time;
+            self.pos -= self.right * speed * delta_time;
         }
 
         if keyboard.is_pressed(KeyCode::KeyD) {
-            self.pos += self.right * 512.0 * delta_time;
+            self.pos += self.right * speed * delta_time;
         }
 
         if keyboard.is_pressed(KeyCode::ArrowUp) {
