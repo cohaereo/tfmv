@@ -1,0 +1,24 @@
+[package]
+name = "tfdmv"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# TODO: Workspace-ify
+anyhow = "1.0.86"
+binrw = "0.14.0"
+env_logger = { version = "0.11.5", features = ["unstable-kv"] }
+futures = { version = "0.3.30", features = ["executor"] }
+rusty-source = { path = "./rusty-source" }
+
+glam = { version = "0.29.0", features = ["bytemuck"] }
+log = { version = "0.4.22", features = ["kv"] }
+raw-window-handle = "0.6.2"
+shaderc = { version = "0.8.3" }
+wgpu = "22.1.0"
+winit = { version = "0.30.5", default-features = false, features = ["x11", "rwh_06"] }
+bytemuck = { version = "1.18.0", features = ["derive"] }
+rand = "0.9.0-alpha.2"
+ecolor = "0.28.1"
+stb_rect_pack = "0.3.0"
+

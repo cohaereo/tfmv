@@ -1,0 +1,11 @@
+[package]
+name = "rusty-source"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+binrw = "0.14.0"
+bitflags = "2.6"
+lzma-rs = "0.3"
+rectangle-pack = "0.4"
