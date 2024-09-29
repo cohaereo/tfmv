@@ -23,14 +23,14 @@ impl StaticMapVertex {
         normal: Vec3,
         uv: Vec2,
         lightmap_uv: Vec2,
-        color: Vec4,
+        color: Vec3,
     ) -> StaticMapVertex {
         StaticMapVertex {
             position,
             normal,
             uv,
             lightmap_uv,
-            color,
+            color: color.extend(1.0),
         }
     }
 
@@ -90,6 +90,12 @@ impl StaticMapGeometry<'_> {
                 // normals[e as usize] = bsp.planes[f.plane_num as usize].normal;
             }
 
+            let ti = bsp.tex_info[f.tex_info as usize];
+            let td = bsp.tex_data[ti.tex_data as usize];
+            // let filename = &bsp.texdata_string_table[td.name_index as usize];
+            // println!("{filename}");
+            let color = Vec3::from([td.reflectivity[0], td.reflectivity[1], td.reflectivity[2]]);
+
             // First vertex for this face
             let face_data_start = face_data.len();
             for fi in 2..face.len() {
@@ -102,21 +108,21 @@ impl StaticMapGeometry<'_> {
                     normal,
                     Vec2::ZERO,
                     Vec2::ZERO,
-                    Vec4::ONE,
+                    color,
                 ));
                 face_data.push(StaticMapVertex::new(
                     bsp.vertices[face[fi - 1] as usize].into(),
                     normal,
                     Vec2::ZERO,
                     Vec2::ZERO,
-                    Vec4::ONE,
+                    color,
                 ));
                 face_data.push(StaticMapVertex::new(
                     bsp.vertices[face[0] as usize].into(),
                     normal,
                     Vec2::ZERO,
                     Vec2::ZERO,
-                    Vec4::ONE,
+                    color,
                 ));
 
                 indices.push(i);
@@ -126,8 +132,6 @@ impl StaticMapGeometry<'_> {
                 i += 3;
             }
 
-            let ti = bsp.tex_info[f.tex_info as usize];
-            let td = bsp.tex_data[ti.tex_data as usize];
             for v in &mut face_data[face_data_start..] {
                 // Texture UV
                 {

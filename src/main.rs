@@ -1,3 +1,5 @@
+#[macro_use]
+extern crate log;
 use crate::app::App;
 use winit::event_loop::EventLoop;
 

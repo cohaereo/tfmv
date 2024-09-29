@@ -38,7 +38,7 @@ var r_lightmap_sampler: sampler;
 
 @fragment
 fn fs_main(vertex: VertexOutput) -> @location(0) vec4<f32> {
-    return textureSample(r_lightmap, r_lightmap_sampler, vertex.lightmap_texcoord);
+    return textureSample(r_lightmap, r_lightmap_sampler, vertex.lightmap_texcoord) * vertex.color * 2.0;
 //    var c = saturate(dot(vertex.normal, vec3<f32>(0.0, 1.0, 0.0))) * 0.9 + 0.1;
 //    return vec4(c, c, c, 1.0);
 //    var c = fract(vertex.tex_coord * 0.25);

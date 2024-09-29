@@ -3,6 +3,7 @@ use crate::input::KeyboardState;
 use crate::renderer::cam::Camera;
 use crate::renderer::map_static::StaticMapGeometry;
 use anyhow::Context;
+use clap::Parser;
 use futures::executor::block_on;
 use glam::Mat4;
 use rusty_source::bsp::{Bsp, BspFile};
@@ -33,6 +34,15 @@ pub struct App<'app> {
     depth: wgpu::Texture,
 }
 
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct Args {
+    #[arg(short, long)]
+    mount: Vec<String>,
+
+    bsp: String,
+}
+
 impl<'app> App<'app> {
     pub fn new() -> anyhow::Result<Self> {
         let iad = block_on(Iad::new()).context("Failed to create IAD")?;
@@ -44,8 +54,20 @@ impl<'app> App<'app> {
         //     ShaderType::Pixel,
         // )?;
 
-        let v = std::env::args().nth(1).unwrap();
-        let mut bspfile = BspFile::new(BufReader::new(File::open(v)?))?;
+        let args = Args::parse();
+        info!("Args: {args:?}");
+
+        // for mount in &args.mount {
+        //     let start = Instant::now();
+        //     let mut vpk = VpkFile::new(File::open(mount)?, Some(mount.clone()))?;
+        //     const PATH: &str = "materials/TOOLS/TOOLSSKYBOX.VTF";
+        //     // println!("{mount} contains '{PATH}'? res={:?}", );
+        //     if let Ok(data) = vpk.read_path(PATH) {
+        //         File::create("data.bin")?.write(&data)?;
+        //     }
+        // }
+
+        let mut bspfile = BspFile::new(BufReader::new(File::open(args.bsp)?))?;
         let bsp = Bsp::parse(&mut bspfile)?;
 
         File::create("pak.zip")?.write(&bspfile.read_lump_raw(40)?)?;
@@ -213,7 +235,12 @@ impl<'app> App<'app> {
                     view: &surface_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.02,
+                            g: 0.02,
+                            b: 0.02,
+                            a: 1.0,
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -295,7 +322,9 @@ impl<'app> ApplicationHandler for App<'app> {
             // }
             WindowEvent::RedrawRequested => {
                 self.render();
-                if let Some(w) = self.window.as_ref() { w.request_redraw() }
+                if let Some(w) = self.window.as_ref() {
+                    w.request_redraw()
+                }
             }
             WindowEvent::CloseRequested => event_loop.exit(),
             _ => {}
