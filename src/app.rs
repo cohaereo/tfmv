@@ -1,3 +1,4 @@
+use crate::filesystem;
 use crate::iad::Iad;
 use crate::input::KeyboardState;
 use crate::renderer::cam::Camera;
@@ -63,17 +64,21 @@ impl<'app> App<'app> {
         let args = Args::parse();
         info!("Args: {args:?}");
 
-        // TODO(cohae): Temporary until we make a proper mounting system
-        let mut vpks = vec![];
+        let mut mounts: Vec<Box<dyn filesystem::Mountable>> = vec![];
         for mount in &args.mount {
             let vpk = VpkFile::new(File::open(mount)?, Some(mount.clone()))?;
-            vpks.push(vpk);
+            mounts.push(Box::new(vpk));
         }
 
         let mut bspfile = BspFile::new(BufReader::new(File::open(args.bsp)?))?;
         let bsp = Bsp::parse(&mut bspfile)?;
 
-        File::create("pak.zip")?.write(&bspfile.read_lump_raw(40)?)?;
+        if let Ok(pakfile) = bspfile.read_lump_raw(40) {
+            File::create("pak.zip")?.write_all(&pakfile)?;
+            let cursor = Cursor::new(pakfile);
+            let zip = zip::ZipArchive::new(cursor)?;
+            mounts.push(Box::new(zip));
+        }
 
         let shader = iad.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
@@ -151,12 +156,18 @@ impl<'app> App<'app> {
             let path = format!("materials/{filename}.vtf");
             let mut vtf_data: Option<Vec<u8>> = None;
 
-            for vpk in &mut vpks {
-                if let Ok(data) = vpk.read_path(&path) {
-                    //         let filename_tmp = filename.replace("\\", "/").replace("/", "_");
-                    //         File::create(format!("textures/ {filename_tmp}.vtf"))?.write(&data)?;
-                    vtf_data = Some(data);
-                    break;
+            for vpk in &mut mounts {
+                match vpk.read_path(&path) {
+                    Ok(o) => {
+                        if let Some(data) = o {
+                            vtf_data = Some(data);
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        error!("File lookup failed for file '{path}' in mount '?': {e}");
+                        continue;
+                    }
                 }
             }
 
@@ -175,8 +186,6 @@ impl<'app> App<'app> {
                     }
                 }
             } else {
-                error!("Failed to find VTF data for {filename}");
-
                 (
                     create_pink_checkerboard(td.width as _, td.height as _),
                     wgpu::TextureFormat::Rgba8UnormSrgb,

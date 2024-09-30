@@ -124,7 +124,10 @@ impl<R: Read + Seek> VpkFile<R> {
         Ok(directory)
     }
 
-    pub fn read_path(&mut self, path: impl AsRef<str>) -> anyhow::Result<Vec<u8>> {
+    pub fn read_data_from_path(
+        &mut self,
+        path: impl AsRef<str>,
+    ) -> anyhow::Result<Option<Vec<u8>>> {
         let path = path.as_ref().replace("\\", "/").to_lowercase();
         let path = Path::new(&path);
         let extension = path
@@ -133,43 +136,31 @@ impl<R: Read + Seek> VpkFile<R> {
             .to_str()
             .context("Failed to convert path extension to string")?;
 
-        let file_path = path.parent().context(
-            "Path does not exist (TODO: root paths might not work, check with maintainer)",
-        )?;
+        let Some(file_path) = path.parent() else {
+            return Ok(None);
+        };
 
         let filename = path.file_stem().context("Path does not have a filename")?;
 
-        let extension = self
-            .directory
-            .get(extension)
-            .with_context(|| format!("Extension '{extension}' not found in VPK directory"))?;
-        let path = extension
-            .get(
-                file_path
-                    .as_os_str()
-                    .to_str()
-                    .context("Failed to convert path to string")?,
-            )
-            .with_context(|| {
-                format!(
-                    "Directory '{}' not found in VPK directory",
-                    file_path.display()
-                )
-            })?;
+        let Some(extension) = self.directory.get(extension) else {
+            return Ok(None);
+        };
+        let Some(path) = extension.get(
+            file_path
+                .as_os_str()
+                .to_str()
+                .context("Failed to convert path to string")?,
+        ) else {
+            return Ok(None);
+        };
 
-        let entry = path
-            .files
-            .get(
-                filename
-                    .to_str()
-                    .context("Failed to convert filename to string")?,
-            )
-            .with_context(|| {
-                format!(
-                    "Filename '{}' not found in VPK directory",
-                    filename.to_str().unwrap()
-                )
-            })?;
+        let Some(entry) = path.files.get(
+            filename
+                .to_str()
+                .context("Failed to convert filename to string")?,
+        ) else {
+            return Ok(None);
+        };
 
         if entry.is_preload() {
             anyhow::bail!("Preload files are not supported");
@@ -186,7 +177,7 @@ impl<R: Read + Seek> VpkFile<R> {
         let mut data = vec![0; entry.entry_length as usize];
         archive_file.read_exact(&mut data)?;
 
-        Ok(data)
+        Ok(Some(data))
     }
 
     /// Reclaim the reader (destroys the VpkFile)

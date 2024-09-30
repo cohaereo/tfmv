@@ -21,6 +21,7 @@ rand = "0.9.0-alpha.2"
 ecolor = "0.28.1"
 stb_rect_pack = "0.3.0"
 clap = { version = "4.5.18", features = ["derive"] }
+zip = { package = "zip-lzma", version = "0.6.3", default-features = false, features = ["lzma"] }
 
 
 [profile.dev]

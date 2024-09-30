@@ -4,6 +4,7 @@ use crate::app::App;
 use winit::event_loop::EventLoop;
 
 mod app;
+mod filesystem;
 mod iad;
 mod input;
 mod renderer;
