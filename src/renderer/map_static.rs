@@ -3,7 +3,9 @@ use crate::renderer::lightmap::LightmapPacker;
 use bytemuck::{Pod, Zeroable};
 use glam::{IVec2, Vec2, Vec3, Vec4};
 use log::info;
+use rusty_source::bsp::lumps::BspFace;
 use rusty_source::bsp::Bsp;
+use std::ops::Range;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{IndexFormat, VertexAttribute};
 
@@ -49,10 +51,11 @@ pub struct StaticMapGeometry<'a> {
     pub vertex_buffer: wgpu::Buffer,
     pub layout: wgpu::VertexBufferLayout<'a>,
     pub index_buffer: wgpu::Buffer,
-    // faces: Vec<BspFace>,
+    pub faces: Vec<(Range<u32>, BspFace)>,
     index_count: u32,
 
     pub lightmap_texture: (wgpu::Texture, wgpu::TextureView),
+    pub texture_bindgroups: Vec<wgpu::BindGroup>,
 }
 
 impl StaticMapGeometry<'_> {
@@ -65,6 +68,7 @@ impl StaticMapGeometry<'_> {
         let lightmap_texture = lightmap.create_texture(iad);
 
         let mut face_data: Vec<StaticMapVertex> = vec![];
+        let mut faces = vec![];
         let mut indices: Vec<u32> = vec![];
         let mut i = 0;
         let model = bsp.models.first().unwrap();
@@ -175,6 +179,11 @@ impl StaticMapGeometry<'_> {
             //     face.len()
             // );
             // }
+
+            let face_data_end = face_data.len();
+            let draw_range = (face_data_start as u32)..(face_data_end as u32);
+
+            faces.push((draw_range, f.clone()));
         }
 
         let vertex_buffer = iad.create_buffer_init(&BufferInitDescriptor {
@@ -199,13 +208,15 @@ impl StaticMapGeometry<'_> {
             vertex_buffer,
             layout,
             index_buffer,
+            faces,
             // faces: bsp.faces.clone(),
             index_count: indices.len() as u32,
             lightmap_texture,
+            texture_bindgroups: vec![],
         })
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass, bsp: &Bsp) {
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_index_buffer(self.index_buffer.slice(..), IndexFormat::Uint32);
 
@@ -214,6 +225,14 @@ impl StaticMapGeometry<'_> {
         //     let last_edge = first_edge + f.num_edges as u32;
         //     pass.draw_indexed(first_edge..last_edge, 0, 0..1)
         // }
-        pass.draw_indexed(0..self.index_count, 0, 0..1);
+        // pass.draw_indexed(0..self.index_count, 0, 0..1);
+
+        for (draw_range, face) in &self.faces {
+            let ti = bsp.tex_info[face.tex_info as usize];
+            if let Some(texture_bindgroup) = &self.texture_bindgroups.get(ti.tex_data as usize) {
+                pass.set_bind_group(1, texture_bindgroup, &[]);
+                pass.draw_indexed(draw_range.clone(), 0, 0..1);
+            }
+        }
     }
 }

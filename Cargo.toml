@@ -22,3 +22,7 @@ ecolor = "0.28.1"
 stb_rect_pack = "0.3.0"
 clap = { version = "4.5.18", features = ["derive"] }
 
+
+[profile.dev]
+opt-level = 3
+overflow-checks = false

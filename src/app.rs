@@ -2,17 +2,22 @@ use crate::iad::Iad;
 use crate::input::KeyboardState;
 use crate::renderer::cam::Camera;
 use crate::renderer::map_static::StaticMapGeometry;
+use crate::renderer::vtf::{create_pink_checkerboard, load_vtf_data};
 use anyhow::Context;
+use binrw::BinReaderExt;
 use clap::Parser;
 use futures::executor::block_on;
 use glam::Mat4;
 use rusty_source::bsp::{Bsp, BspFile};
+use rusty_source::vpk::VpkFile;
+use rusty_source::vtf::VtfHeader;
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::{BufReader, Write};
+use std::io::{BufReader, Cursor, Write};
 use std::sync::Arc;
 use std::time::Instant;
-use wgpu::{CompareFunction, TextureFormat};
+use wgpu::util::{DeviceExt, TextureDataOrder};
+use wgpu::{BindGroupDescriptor, CompareFunction};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
@@ -26,6 +31,7 @@ pub struct App<'app> {
     camera: Camera,
     last_frame: Instant,
 
+    bsp: Bsp,
     map_geometry: StaticMapGeometry<'app>,
     map_geometry_pipeline: wgpu::RenderPipeline,
     texture_bindgroup: wgpu::BindGroup,
@@ -57,15 +63,12 @@ impl<'app> App<'app> {
         let args = Args::parse();
         info!("Args: {args:?}");
 
-        // for mount in &args.mount {
-        //     let start = Instant::now();
-        //     let mut vpk = VpkFile::new(File::open(mount)?, Some(mount.clone()))?;
-        //     const PATH: &str = "materials/TOOLS/TOOLSSKYBOX.VTF";
-        //     // println!("{mount} contains '{PATH}'? res={:?}", );
-        //     if let Ok(data) = vpk.read_path(PATH) {
-        //         File::create("data.bin")?.write(&data)?;
-        //     }
-        // }
+        // TODO(cohae): Temporary until we make a proper mounting system
+        let mut vpks = vec![];
+        for mount in &args.mount {
+            let vpk = VpkFile::new(File::open(mount)?, Some(mount.clone()))?;
+            vpks.push(vpk);
+        }
 
         let mut bspfile = BspFile::new(BufReader::new(File::open(args.bsp)?))?;
         let bsp = Bsp::parse(&mut bspfile)?;
@@ -78,6 +81,29 @@ impl<'app> App<'app> {
                 "../assets/shaders/simple.wgsl"
             ))),
         });
+
+        let lightmap_bindgroup_layout =
+            iad.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: None,
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                ],
+            });
 
         let texture_bindgroup_layout =
             iad.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -108,11 +134,100 @@ impl<'app> App<'app> {
             ..Default::default()
         });
 
-        let map_geometry = StaticMapGeometry::new(&iad, &bsp)?;
+        let sampler_repeat = iad.create_sampler(&wgpu::SamplerDescriptor {
+            min_filter: wgpu::FilterMode::Linear,
+            mag_filter: wgpu::FilterMode::Linear,
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            address_mode_w: wgpu::AddressMode::Repeat,
+            ..Default::default()
+        });
 
-        let texture_bindgroup = iad.create_bind_group(&wgpu::BindGroupDescriptor {
+        let mut map_geometry = StaticMapGeometry::new(&iad, &bsp)?;
+
+        map_geometry.texture_bindgroups.clear();
+        for td in &bsp.tex_data {
+            let filename = &bsp.texdata_string_table[td.name_index as usize];
+            let path = format!("materials/{filename}.vtf");
+            let mut vtf_data: Option<Vec<u8>> = None;
+
+            for vpk in &mut vpks {
+                if let Ok(data) = vpk.read_path(&path) {
+                    //         let filename_tmp = filename.replace("\\", "/").replace("/", "_");
+                    //         File::create(format!("textures/ {filename_tmp}.vtf"))?.write(&data)?;
+                    vtf_data = Some(data);
+                    break;
+                }
+            }
+
+            let (texture_data, texture_format, width, height) = if let Some(vtf_data) = vtf_data {
+                let mut c = Cursor::new(vtf_data);
+                match load_vtf_data(&mut c) {
+                    Ok(o) => o,
+                    Err(e) => {
+                        error!("Failed to load texture {filename}: {e}");
+                        (
+                            create_pink_checkerboard(td.width as _, td.height as _),
+                            wgpu::TextureFormat::Rgba8UnormSrgb,
+                            td.width as u32,
+                            td.height as u32,
+                        )
+                    }
+                }
+            } else {
+                error!("Failed to find VTF data for {filename}");
+
+                (
+                    create_pink_checkerboard(td.width as _, td.height as _),
+                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                    td.width as u32,
+                    td.height as u32,
+                )
+            };
+
+            let texture = iad.create_texture_with_data(
+                &iad.queue,
+                &wgpu::TextureDescriptor {
+                    label: Some(filename.as_str()),
+                    size: wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: texture_format,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+                TextureDataOrder::LayerMajor,
+                &texture_data,
+            );
+
+            let texture_view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+            map_geometry
+                .texture_bindgroups
+                .push(iad.create_bind_group(&BindGroupDescriptor {
+                    layout: &texture_bindgroup_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(&texture_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&sampler_repeat),
+                        },
+                    ],
+                    label: Some(&format!("Bindgroup layout for texture {filename}")),
+                }))
+        }
+
+        let lightmap_bindgroup = iad.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
-            layout: &texture_bindgroup_layout,
+            layout: &lightmap_bindgroup_layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -127,7 +242,7 @@ impl<'app> App<'app> {
 
         let pipeline_layout = iad.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
-            bind_group_layouts: &[&texture_bindgroup_layout],
+            bind_group_layouts: &[&lightmap_bindgroup_layout, &texture_bindgroup_layout],
             push_constant_ranges: &[wgpu::PushConstantRange {
                 range: 0..64,
                 stages: wgpu::ShaderStages::VERTEX,
@@ -153,7 +268,7 @@ impl<'app> App<'app> {
                 conservative: false,
             },
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: TextureFormat::Depth32Float,
+                format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: true,
                 depth_compare: CompareFunction::Less,
                 stencil: Default::default(),
@@ -199,7 +314,8 @@ impl<'app> App<'app> {
             last_frame: Instant::now(),
             iad,
             map_geometry_pipeline,
-            texture_bindgroup,
+            texture_bindgroup: lightmap_bindgroup,
+            bsp,
 
             depth_view,
             depth,
@@ -274,7 +390,7 @@ impl<'app> App<'app> {
                 ) * self.camera.view_matrix()]),
             );
             pass.set_bind_group(0, &self.texture_bindgroup, &[]);
-            self.map_geometry.draw(&mut pass);
+            self.map_geometry.draw(&mut pass, &self.bsp);
         }
 
         self.iad.queue.submit(std::iter::once(encoder.finish()));

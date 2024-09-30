@@ -46,7 +46,9 @@ impl<'a> Iad<'a> {
             .request_device(
                 &DeviceDescriptor {
                     label: None,
-                    required_features: wgpu::Features::default() | wgpu::Features::PUSH_CONSTANTS,
+                    required_features: wgpu::Features::default()
+                        | wgpu::Features::PUSH_CONSTANTS
+                        | wgpu::Features::TEXTURE_COMPRESSION_BC,
                     required_limits: wgpu::Limits {
                         max_push_constant_size: 64,
                         ..Default::default()
@@ -76,7 +78,8 @@ impl<'a> Iad<'a> {
                 format: wgpu::TextureFormat::Bgra8UnormSrgb,
                 width: target.inner_size().width,
                 height: target.inner_size().height,
-                present_mode: Default::default(),
+                // present_mode: Default::default(),
+                present_mode: wgpu::PresentMode::Immediate,
                 desired_maximum_frame_latency: 0,
                 alpha_mode: Default::default(),
                 view_formats: Default::default(),

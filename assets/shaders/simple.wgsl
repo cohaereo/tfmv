@@ -31,14 +31,23 @@ fn vs_main(
 @group(0)
 @binding(0)
 var r_lightmap: texture_2d<f32>;
-
 @group(0)
 @binding(1)
 var r_lightmap_sampler: sampler;
 
+@group(1)
+@binding(0)
+var r_texture: texture_2d<f32>;
+@group(1)
+@binding(1)
+var r_texture_sampler: sampler;
+
 @fragment
 fn fs_main(vertex: VertexOutput) -> @location(0) vec4<f32> {
-    return textureSample(r_lightmap, r_lightmap_sampler, vertex.lightmap_texcoord) * vertex.color * 2.0;
+    let lightmap = textureSample(r_lightmap, r_lightmap_sampler, vertex.lightmap_texcoord);
+    let tex = textureSample(r_texture, r_texture_sampler, vertex.texcoord);
+    return vec4(lightmap.xyz, 1.0) * vec4(tex.xyz, 1.0);
+//    return textureSample(r_lightmap, r_lightmap_sampler, vertex.lightmap_texcoord) * vertex.color * 2.0;
 //    var c = saturate(dot(vertex.normal, vec3<f32>(0.0, 1.0, 0.0))) * 0.9 + 0.1;
 //    return vec4(c, c, c, 1.0);
 //    var c = fract(vertex.tex_coord * 0.25);
